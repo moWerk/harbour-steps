@@ -47,7 +47,9 @@ Icon: https://raw.githubusercontent.com/moWerk/harbour-steps/main/icons/172x172/
 # top menu item: the settings entry and its QML
 install -D -m 644 entries/harbour-steps-topmenu.json %{buildroot}%{_datadir}/jolla-settings/entries/harbour-steps-topmenu.json
 install -D -m 644 topmenu/StepsTopMenu.qml %{buildroot}%{_datadir}/%{name}/topmenu/StepsTopMenu.qml
-# sensorfw: enable the step counter sensor on hybris devices
+# sensorfw: the step counter sensor shown (90-), fed through the hybris
+# adaptor unless the port configures its own (15-, early so a port's wins)
+install -D -m 644 sensorfw/15-harbour-steps-hybris.conf %{buildroot}%{_sysconfdir}/sensorfw/sensord.conf.d/15-harbour-steps-hybris.conf
 install -D -m 644 sensorfw/90-harbour-steps.conf %{buildroot}%{_sysconfdir}/sensorfw/sensord.conf.d/90-harbour-steps.conf
 desktop-file-install --delete-original --dir %{buildroot}%{_datadir}/applications %{buildroot}%{_datadir}/applications/*.desktop
 
@@ -62,6 +64,7 @@ fi
 
 %files
 %defattr(-,root,root,-)
+%config %{_sysconfdir}/sensorfw/sensord.conf.d/15-harbour-steps-hybris.conf
 %config %{_sysconfdir}/sensorfw/sensord.conf.d/90-harbour-steps.conf
 %{_bindir}/%{name}
 %{_datadir}/%{name}

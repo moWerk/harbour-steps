@@ -12,8 +12,10 @@ the daemon's log and the live count from its QML module `org.asteroid.sensorlogd
 Needs `sensorlogd` (the Sailfish OS build; its packaging is the `sensorlogd/` directory
 of this repository, upstream tree plus two patches, RPM attached to the releases) and a
 device whose Android HAL has a step counter. The package ships
-`/etc/sensorfw/sensord.conf.d/90-harbour-steps.conf`, which switches sensorfw's step
-counter sensor on through the hybris adaptor, and restarts sensorfwd once on install.
+`/etc/sensorfw/sensord.conf.d/90-harbour-steps.conf`, which shows sensorfw's step
+counter sensor, and `15-harbour-steps-hybris.conf`, which feeds it through the hybris
+adaptor unless the port sets its own (a higher number wins), and restarts sensorfwd
+once on install.
 Whether the HAL has one: as root,
 `/system/bin/dumpsys android.hardware.sensors.ISensors/default | grep -i step` on an AIDL
 HAL, `lshal debug android.hardware.sensors@2.1::ISensors/default` on a HIDL one. First
