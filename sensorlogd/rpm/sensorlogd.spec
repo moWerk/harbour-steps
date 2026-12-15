@@ -1,13 +1,14 @@
 Name:       sensorlogd
 Version:    1.0.0+git19a660f
-Release:    3
+Release:    4
 Summary:    Step logger daemon and QML module (port of AsteroidOS's sensorlogd)
 License:    GPL-3.0-or-later
 URL:        https://github.com/AsteroidOS/asteroid-sensorlogd
 Source0:    %{name}-%{version}.tar.bz2
-# Applied in the tree (mb2 builds the directory as it is); listed for the record.
+# Both already applied in upstream/ (mb2 builds the directory as it is), so the prep
+# does not apply them again; listed for the record. Base: upstream 19a660f.
 Patch1:     0001-Read-steps-from-sensorfw-and-make-the-other-sensors-optional.patch
-Patch2:     0002-Close-the-day-at-midnight-and-on-the-first-wake-of-a-new-day.patch
+Patch2:     0002-Day-rollover-from-upstream-on-Qt-5.patch
 BuildRequires: cmake
 BuildRequires: pkgconfig(Qt5Core)
 BuildRequires: pkgconfig(Qt5DBus)
@@ -29,7 +30,7 @@ Phone 2026 and other hybris devices through hybrisstepcounteradaptor, the F(x)te
 mainline port through sensorfw-qt5-ssc.
 
 %prep
-%autosetup -n %{name}-%{version}/upstream
+%setup -q -n %{name}-%{version}/upstream
 
 %build
 %cmake . -DSENSORLOGD_HEARTRATE=OFF -DSENSORLOGD_BAROMETER=OFF -DSENSORLOGD_SENSORFW=ON \

@@ -37,9 +37,10 @@ StepCounterPlugin::StepCounterPlugin(QObject* parent, int initInterval, bool dae
     connect(recordIntervalTimer, SIGNAL(timeout()), this, SLOT(triggerRecording()));
     recordIntervalTimer->setSingleShot(true);
     recordIntervalTimer->start(interval);
-    // The day changes at 00:00, not at the next interval recording: without this the
-    // live total (sensor minus offset) carries yesterday's steps into the new day until
-    // the next record, up to the whole interval.
+    // The day changes at 00:00, not at the next recording: without this an awake phone (the
+    // app or the top menu open across midnight) carries yesterday's steps into the new day
+    // until the next recording (a display-on, or the one-shot interval timer if it is still
+    // pending). Not upstream.
     midnightTimer = new QTimer(this);
     midnightTimer->setSingleShot(true);
     connect(midnightTimer, SIGNAL(timeout()), this, SLOT(midnight()));
@@ -60,20 +61,23 @@ StepCounterPlugin::StepCounterPlugin(QObject* parent, int initInterval, bool dae
 #endif
     m_settings = new QSettings("asteroid", "sensorlogd");
 
-    if (dayFileExists(sensorPathPrefix) && daemonFresh) {
-        QStringList lastLineData = fileGetPrevRecord(sensorPathPrefix);
-        lastRecordTime = QDateTime::currentDateTime();
-        m_stepsOffset = stepcounterSensor->steps() - lastLineData[1].toInt(); // we reset the step count, ignoring all steps that may have been taken while the daemon isn't running. Devices which count steps independently will need custom code.
-    } else if (dayFileExists) {
-        lastRecordTime = QDateTime::currentDateTime();
+    lastRecordTime = QDateTime::currentDateTime();
+    if (daemonFresh) {
+        // the counter restarts with the boot, so the stored offset cannot be trusted
+        int todaySoFar = dayFileExists(sensorPathPrefix) ? fileGetPrevRecord(sensorPathPrefix)[1].toInt() : 0;
+        m_stepsOffset = stepcounterSensor->steps() - todaySoFar; // Devices which count steps independently will need custom code.
+    } else {
+        // same boot, so the counter did not restart and the offset still holds
         m_stepsOffset = m_settings->value("StepCounterPrivate/stepsOffset", 0).toInt();
     }
     m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
+    m_settings->sync();
 }
 
 void StepCounterPlugin::armMidnightTimer()
 {
-    // Timers do not run in suspend; a wake after midnight is caught by timeUpdate().
+    // QTimer runs on the monotonic clock, which stops in suspend: a timer armed before a
+    // suspend fires late by the time slept. Re-armed from the wall clock at every display-on.
     QDateTime next(QDate::currentDate().addDays(1), QTime(0, 0, 1));
     midnightTimer->start(QDateTime::currentDateTime().msecsTo(next));
 }
@@ -90,9 +94,9 @@ void StepCounterPlugin::timeUpdate()
     QDateTime currDateTime = QDateTime::currentDateTime();
     uint elapsed = currDateTime.toMSecsSinceEpoch() - lastRecordTime.toMSecsSinceEpoch();
     qDebug() << "time until next steps recording" << recordIntervalTimer->remainingTime() << " elapsed = " << elapsed << " lastRecordTime " << lastRecordTime.toMSecsSinceEpoch();
-    if (lastRecordTime.date() != QDate::currentDate()) { // woke up on a new day: close the old one now
+    armMidnightTimer();
+    if (lastRecordTime.date() != currDateTime.date()) { // a day boundary cannot wait for the interval
         triggerRecording();
-        armMidnightTimer();
     } else if (elapsed > interval) { // if too much time has passed, reset the timer and record
         triggerRecording();
     } else { // otherwise, restart the timer and compensate for time spent in suspend
@@ -109,6 +113,7 @@ void StepCounterPlugin::triggerRecording()
         // The counter started over (sensord restarted and reopened it): continue from the last record
         m_stepsOffset = rawSteps - fileGetPrevRecord(sensorPathPrefix)[1].toInt();
         m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
+        m_settings->sync();
         qDebug() << "step counter restarted, offset is now" << m_stepsOffset;
     }
     m_lastRawSteps = rawSteps;
@@ -118,22 +123,31 @@ void StepCounterPlugin::triggerRecording()
             QStringList lastLineData = fileGetPrevRecord(sensorPathPrefix);
             m_stepsOffset = rawSteps - lastLineData[1].toInt(); // we scrap the current steps value, recover the last reading from today's file and count from there
                 // The reset is necessary because asteroid doesn't have robust time when it boots up, it takes a while for that to happen. So, instead of dealing with that, we just reset the counter every time there's a date change
-        } else if (lastRecordTime.date() == QDate::currentDate().addDays(-1)) { // this means that a midnight just passed
-            int steps = rawSteps - m_stepsOffset;
-            fileAddRecord(sensorPathPrefix, QString::number(steps), QDateTime(QDate::currentDate().addDays(-1), QTime(23, 59, 59))); // this writes the current step count to the last second of the previous day
-            m_stepsOffset = rawSteps; // and then we 'reset' the step counter
+        } else {
+            if (lastRecordTime.date() == QDate::currentDate().addDays(-1)) { // this means that a midnight just passed
+                int steps = rawSteps - m_stepsOffset;
+                fileAddRecord(sensorPathPrefix, QString::number(steps), QDateTime(QDate::currentDate().addDays(-1), QTime(23, 59, 59))); // this writes the current step count to the last second of the previous day
+            }
+            m_stepsOffset = rawSteps; // and then we 'reset' the step counter, whether one day passed or several
         }
         m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
+        m_settings->sync(); // consumers read the offset from their own QSettings
         qDebug() << "date change detected. Step counter value is " << rawSteps << " and offset is " << m_stepsOffset;
-    } else {
-        int steps = rawSteps - m_stepsOffset;
-        qDebug() << QDateTime::currentDateTime().toString("hh:mm:ss") << " : " << steps << stepcounterSensor->isActive();
-        // we probably ought to do some error checking here
-        if (steps < fileGetPrevRecord(sensorPathPrefix)[1].toInt()) {
-            qDebug() << "error: offset value is less than previous value - not recording"; // this is an error condition which is either caused by a bad offset value or by the sensor being slow and returning a bad value
-            return;
-        }
-        fileAddRecord(sensorPathPrefix, QString::number(steps));
     }
+    int steps = rawSteps - m_stepsOffset;
+    qDebug() << QDateTime::currentDateTime().toString("hh:mm:ss") << " : " << steps << stepcounterSensor->isActive();
+    int prevSteps = fileGetPrevRecord(sensorPathPrefix)[1].toInt();
+    if (steps < prevSteps) { // this is an error condition which is either caused by a bad offset value or by the sensor being slow and returning a bad value
+        m_consecutiveRefusals++;
+        qDebug() << "error: offset value is less than previous value - not recording. refusals in a row:" << m_consecutiveRefusals;
+        if (m_consecutiveRefusals < 2) return; // one low reading from a slow sensor is worth skipping
+        m_stepsOffset = rawSteps - prevSteps; // a second one means the counter restarted under us
+        m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
+        m_settings->sync();
+        steps = prevSteps;
+        qDebug() << "the step counter appears to have restarted. offset rebased to" << m_stepsOffset;
+    }
+    m_consecutiveRefusals = 0;
+    fileAddRecord(sensorPathPrefix, QString::number(steps));
     lastRecordTime = QDateTime::currentDateTime();
 }

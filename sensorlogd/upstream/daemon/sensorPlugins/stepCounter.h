@@ -43,6 +43,7 @@ private:
     StepSource *stepcounterSensor;
     int m_lastRawSteps = 0;
     int m_stepsOffset = 0;
+    int m_consecutiveRefusals = 0;
     QSettings *m_settings;
 
     const QString sensorPathPrefix = "stepCounter";
