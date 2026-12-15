@@ -34,13 +34,6 @@ Page {
         onTodayTotalChanged: if (history.count > 0) history.setProperty(0, "total", app.today)
     }
 
-    // Midnight: the top row becomes yesterday
-    Timer {
-        interval: 60000; running: page.status === PageStatus.Active; repeat: true
-        property int day: new Date().getDate()
-        onTriggered: { var d = new Date().getDate(); if (d !== day) { day = d; page.reloadHistory() } }
-    }
-
     ListModel { id: history }
 
     SilicaListView {

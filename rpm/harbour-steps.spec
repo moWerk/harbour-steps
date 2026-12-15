@@ -1,6 +1,6 @@
 Name:       harbour-steps
 Summary:    Steps, a step counter
-Version:    0.1.0
+Version:    0.2.0
 Release:    1
 License:    GPLv3+
 URL:        https://github.com/moWerk/harbour-steps
@@ -9,7 +9,7 @@ Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   libsailfishapp-launcher
 Requires:   nemo-qml-plugin-configuration-qt5
 # the daemon that keeps the counter open and logs the days, with its QML module
-Requires:   sensorlogd
+Requires:   sensorlogd >= 1.0.0+git19a660f-4
 Requires:   sensorfw-qt5
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.2
 BuildRequires:  pkgconfig(Qt5Core)

@@ -28,20 +28,14 @@ ApplicationWindow {
         id: stepsLoader
     }
 
-    // todayTotal only re-evaluates on a step event; after midnight the ring
-    // would keep yesterday's number until the first step. Re-read it when
-    // the date changes.
+    // todayTotal notifies on step events and when the daemon writes a record or starts a new
+    // day's file, so a plain binding follows midnight
     property int today: testValue.value > 0 ? testValue.value : stepsLoader.todayTotal
     // debug: a non-zero value is shown instead of the live count
     ConfigurationValue {
         id: testValue
         key: "/apps/harbour-steps/testValue"
         defaultValue: 0
-    }
-    Timer {
-        interval: 30000; running: Qt.application.active; repeat: true
-        property int day: new Date().getDate()
-        onTriggered: { var d = new Date().getDate(); if (d !== day) { day = d; app.today = Qt.binding(function() { return testValue.value > 0 ? testValue.value : stepsLoader.getTodayTotal() }) } }
     }
 
     initialPage: Component { MainPage { } }

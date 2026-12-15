@@ -43,14 +43,8 @@ SettingsControl {
         id: steps
     }
 
-    // todayTotal only re-evaluates on a step event; re-read it when the date changes
-    property int today: steps.todayTotal
-    Timer {
-        interval: 30000; running: true; repeat: true
-        property int day: new Date().getDate()
-        onTriggered: { var d = new Date().getDate(); if (d !== day) { day = d; root.today = steps.getTodayTotal() } }
-    }
-    Connections { target: steps; onTodayTotalChanged: root.today = steps.todayTotal }
+    // notifies on step events and on the daemon's records, the new day's file included
+    readonly property int today: steps.todayTotal
 
     Item {
         id: ring
