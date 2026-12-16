@@ -14,4 +14,4 @@ Install both RPMs, `sensorlogd` first (`pkcon install-local` as root, or a local
 Sailfish OS 5.x, aarch64, and an Android HAL with a step counter. Tested on the Jolla Phone 2026 (5.2.0.22): the update from 0.1.0, and two day changes with the app open and the top menu loaded, both counting up from zero afterwards, and restarts of the daemon and of sensorfw keeping a count of 39. A midnight passed in deep sleep and several nights in a row are still to be seen in daily use.
 
 **Authorship**
-Written by an LLM (Claude), directed and tested by the author on a Jolla Phone 2026. Each commit carries an LLMGD disclosure line (github.com/moWerk/llmgd-specs). sensorlogd is GPL-3.0-or-later by Arseniy Movshev (dodoradio); its Sailfish OS packaging (upstream tree plus two patches) is the sensorlogd/ directory of this repository.
+Written by an LLM (Claude), directed and tested by the author on a Jolla Phone 2026. Each commit carries an LLMGD disclosure line (github.com/moWerk/llmgd-specs). sensorlogd is GPL-3.0-or-later by Arseniy Movshev (dodoradio); its Sailfish OS packaging (upstream tree plus three patches) is the sensorlogd/ directory of this repository.
