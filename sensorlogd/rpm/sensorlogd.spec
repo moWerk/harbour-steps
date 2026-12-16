@@ -1,6 +1,6 @@
 Name:       sensorlogd
 Version:    1.0.0+git19a660f
-Release:    4
+Release:    5
 Summary:    Step logger daemon and QML module (port of AsteroidOS's sensorlogd)
 License:    GPL-3.0-or-later
 URL:        https://github.com/AsteroidOS/asteroid-sensorlogd
@@ -44,6 +44,19 @@ sed -i 's/^WantedBy=basic.target$/WantedBy=user-session.target/; s/^Description=
     %{buildroot}%{_userunitdir}/asteroid-sensorlogd.service
 mkdir -p %{buildroot}%{_userunitdir}/user-session.target.wants
 ln -s ../asteroid-sensorlogd.service %{buildroot}%{_userunitdir}/user-session.target.wants/
+
+%post
+# the user service: load the new unit and restart a running daemon (the count survives)
+systemctl-user daemon-reload || :
+systemctl-user try-restart asteroid-sensorlogd.service || :
+
+%preun
+if [ $1 -eq 0 ]; then
+    systemctl-user stop asteroid-sensorlogd.service || :
+fi
+
+%postun
+systemctl-user daemon-reload || :
 
 %files
 %license LICENSE
