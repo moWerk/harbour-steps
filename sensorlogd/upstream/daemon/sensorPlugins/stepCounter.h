@@ -35,6 +35,7 @@ private slots:
 
 private:
     void armMidnightTimer();
+    void continueFromLastRecord(int rawSteps);
 
     QDateTime lastRecordTime;
     int interval;
@@ -44,6 +45,7 @@ private:
     int m_lastRawSteps = 0;
     int m_stepsOffset = 0;
     int m_consecutiveRefusals = 0;
+    bool m_offsetPending = false;
     QSettings *m_settings;
 
     const QString sensorPathPrefix = "stepCounter";

@@ -11,7 +11,21 @@
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDebug>
+#include <QSocketNotifier>
+#include <signal.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include "logger.h"
+
+// systemd stops the daemon with SIGTERM; quitting through the event loop lets the loggers
+// write their last record (aboutToQuit). The handler only writes to a socket. Not upstream.
+static int termFd[2];
+static void onTerm(int)
+{
+    char c = 1;
+    ssize_t r = ::write(termFd[0], &c, 1);
+    (void)r;
+}
 
 int main(int argc, char **argv)
 {
@@ -27,6 +41,16 @@ int main(int argc, char **argv)
     QCoreApplication::setOrganizationName("asteroid");
     QCoreApplication::setOrganizationDomain("asteroidos.org");
     QCoreApplication::setApplicationName("sensorlogd");
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, termFd) == 0) {
+        QSocketNotifier *termNotifier = new QSocketNotifier(termFd[1], QSocketNotifier::Read, &qcoreapp);
+        QObject::connect(termNotifier, &QSocketNotifier::activated, &qcoreapp, &QCoreApplication::quit);
+        struct sigaction term = {};
+        term.sa_handler = onTerm;
+        sigemptyset(&term.sa_mask);
+        term.sa_flags = SA_RESTART;
+        sigaction(SIGTERM, &term, nullptr);
+        sigaction(SIGINT, &term, nullptr);
+    }
     Logger sensorsLogger;
     qDebug() << "sensorlogd starting";
     qcoreapp.exec();

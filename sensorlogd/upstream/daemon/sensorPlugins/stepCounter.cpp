@@ -64,12 +64,30 @@ StepCounterPlugin::StepCounterPlugin(QObject* parent, int initInterval, bool dae
     lastRecordTime = QDateTime::currentDateTime();
     if (daemonFresh) {
         // the counter restarts with the boot, so the stored offset cannot be trusted
-        int todaySoFar = dayFileExists(sensorPathPrefix) ? fileGetPrevRecord(sensorPathPrefix)[1].toInt() : 0;
-        m_stepsOffset = stepcounterSensor->steps() - todaySoFar; // Devices which count steps independently will need custom code.
+        if (stepcounterSensor->steps() < 0) {
+            // no sensor yet (sensorfwd starting or restarting): the offset waits for the first reading
+            m_offsetPending = true;
+        } else {
+            continueFromLastRecord(stepcounterSensor->steps());
+        }
     } else {
         // same boot, so the counter did not restart and the offset still holds
         m_stepsOffset = m_settings->value("StepCounterPrivate/stepsOffset", 0).toInt();
+        m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
+        m_settings->sync();
     }
+    // A sensorfwd restart ends our session; StepSource opens a new one and the count is
+    // recorded at once. On stop (an update, a shutdown) the count since the last record is
+    // written, so the next start continues from it instead of from up to an interval ago.
+    // Not upstream.
+    connect(stepcounterSensor, SIGNAL(reopened()), this, SLOT(triggerRecording()));
+    connect(QCoreApplication::instance(), SIGNAL(aboutToQuit()), this, SLOT(triggerRecording()));
+}
+
+void StepCounterPlugin::continueFromLastRecord(int rawSteps)
+{
+    int todaySoFar = dayFileExists(sensorPathPrefix) ? fileGetPrevRecord(sensorPathPrefix)[1].toInt() : 0;
+    m_stepsOffset = rawSteps - todaySoFar; // Devices which count steps independently will need custom code.
     m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
     m_settings->sync();
 }
@@ -108,6 +126,16 @@ void StepCounterPlugin::triggerRecording()
 {
     qDebug() << "stepcounter interval recording";
     int rawSteps = stepcounterSensor->steps();
+    if (rawSteps < 0) {
+        // no session with sensorfwd: a missing sensor is no reading, not zero steps
+        qDebug() << "no step counter reading, not recording";
+        return;
+    }
+    if (m_offsetPending) {
+        m_offsetPending = false;
+        continueFromLastRecord(rawSteps);
+        m_lastRawSteps = rawSteps;
+    }
 #ifdef SENSORLOGD_COUNTER_RESETS_ON_OPEN
     if (rawSteps < m_lastRawSteps && dayFileExists(sensorPathPrefix)) {
         // The counter started over (sensord restarted and reopened it): continue from the last record

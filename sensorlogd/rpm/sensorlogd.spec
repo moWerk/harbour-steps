@@ -1,14 +1,15 @@
 Name:       sensorlogd
 Version:    1.0.0+git19a660f
-Release:    5
+Release:    6
 Summary:    Step logger daemon and QML module (port of AsteroidOS's sensorlogd)
 License:    GPL-3.0-or-later
 URL:        https://github.com/AsteroidOS/asteroid-sensorlogd
 Source0:    %{name}-%{version}.tar.bz2
-# Both already applied in upstream/ (mb2 builds the directory as it is), so the prep
+# All already applied in upstream/ (mb2 builds the directory as it is), so the prep
 # does not apply them again; listed for the record. Base: upstream 19a660f.
 Patch1:     0001-Read-steps-from-sensorfw-and-make-the-other-sensors-optional.patch
 Patch2:     0002-Day-rollover-from-upstream-on-Qt-5.patch
+Patch3:     0003-Survive-sensorfwd-restarts-and-record-on-stop.patch
 BuildRequires: cmake
 BuildRequires: pkgconfig(Qt5Core)
 BuildRequires: pkgconfig(Qt5DBus)

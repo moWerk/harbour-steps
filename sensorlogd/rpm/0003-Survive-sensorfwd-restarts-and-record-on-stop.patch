@@ -1,0 +1,262 @@
+Survive sensorfwd restarts and record the count on stop
+
+Base: 19a660f + rpm/0001 + rpm/0002. Not upstream (sensorfw only, plus a daemon stop record).
+
+- StepSource watches com.nokia.SensorService. When sensorfwd restarts (a package update, a
+  crash) the old session is dropped and a new one opened as soon as the service is back.
+  Before, the daemon and every StepsDataLoader (the top menu in lipstick) stayed without
+  readings until they were restarted.
+- steps() is -1 while there is no reading: no session, or a new session whose value still
+  reads 0 (sensorfwd reports 0 for a moment after it starts). The daemon then writes no
+  record and changes no offset (before, the missing sensor read as 0 steps and rebased the
+  offset to 0). A daemon that starts without a sensor takes its offset from the first reading.
+- After a reopen the daemon records as soon as it has a reading.
+- SIGTERM and SIGINT quit through the event loop, and the daemon writes a record on quit, so
+  a restart (an update, a reboot) continues from the count at the stop instead of the last
+  interval record, up to ten minutes earlier.
+
+diff --git a/daemon/sensorPlugins/stepCounter.cpp b/daemon/sensorPlugins/stepCounter.cpp
+index 53ad098..63537bd 100644
+--- a/daemon/sensorPlugins/stepCounter.cpp
++++ b/daemon/sensorPlugins/stepCounter.cpp
+@@ -64,12 +64,30 @@ StepCounterPlugin::StepCounterPlugin(QObject* parent, int initInterval, bool dae
+     lastRecordTime = QDateTime::currentDateTime();
+     if (daemonFresh) {
+         // the counter restarts with the boot, so the stored offset cannot be trusted
+-        int todaySoFar = dayFileExists(sensorPathPrefix) ? fileGetPrevRecord(sensorPathPrefix)[1].toInt() : 0;
+-        m_stepsOffset = stepcounterSensor->steps() - todaySoFar; // Devices which count steps independently will need custom code.
++        if (stepcounterSensor->steps() < 0) {
++            // no sensor yet (sensorfwd starting or restarting): the offset waits for the first reading
++            m_offsetPending = true;
++        } else {
++            continueFromLastRecord(stepcounterSensor->steps());
++        }
+     } else {
+         // same boot, so the counter did not restart and the offset still holds
+         m_stepsOffset = m_settings->value("StepCounterPrivate/stepsOffset", 0).toInt();
++        m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
++        m_settings->sync();
+     }
++    // A sensorfwd restart ends our session; StepSource opens a new one and the count is
++    // recorded at once. On stop (an update, a shutdown) the count since the last record is
++    // written, so the next start continues from it instead of from up to an interval ago.
++    // Not upstream.
++    connect(stepcounterSensor, SIGNAL(reopened()), this, SLOT(triggerRecording()));
++    connect(QCoreApplication::instance(), SIGNAL(aboutToQuit()), this, SLOT(triggerRecording()));
++}
++
++void StepCounterPlugin::continueFromLastRecord(int rawSteps)
++{
++    int todaySoFar = dayFileExists(sensorPathPrefix) ? fileGetPrevRecord(sensorPathPrefix)[1].toInt() : 0;
++    m_stepsOffset = rawSteps - todaySoFar; // Devices which count steps independently will need custom code.
+     m_settings->setValue("StepCounterPrivate/stepsOffset", m_stepsOffset);
+     m_settings->sync();
+ }
+@@ -108,6 +126,16 @@ void StepCounterPlugin::triggerRecording()
+ {
+     qDebug() << "stepcounter interval recording";
+     int rawSteps = stepcounterSensor->steps();
++    if (rawSteps < 0) {
++        // no session with sensorfwd: a missing sensor is no reading, not zero steps
++        qDebug() << "no step counter reading, not recording";
++        return;
++    }
++    if (m_offsetPending) {
++        m_offsetPending = false;
++        continueFromLastRecord(rawSteps);
++        m_lastRawSteps = rawSteps;
++    }
+ #ifdef SENSORLOGD_COUNTER_RESETS_ON_OPEN
+     if (rawSteps < m_lastRawSteps && dayFileExists(sensorPathPrefix)) {
+         // The counter started over (sensord restarted and reopened it): continue from the last record
+diff --git a/daemon/sensorPlugins/stepCounter.h b/daemon/sensorPlugins/stepCounter.h
+index 528bad9..3a24489 100644
+--- a/daemon/sensorPlugins/stepCounter.h
++++ b/daemon/sensorPlugins/stepCounter.h
+@@ -35,6 +35,7 @@ private slots:
+ 
+ private:
+     void armMidnightTimer();
++    void continueFromLastRecord(int rawSteps);
+ 
+     QDateTime lastRecordTime;
+     int interval;
+@@ -44,6 +45,7 @@ private:
+     int m_lastRawSteps = 0;
+     int m_stepsOffset = 0;
+     int m_consecutiveRefusals = 0;
++    bool m_offsetPending = false;
+     QSettings *m_settings;
+ 
+     const QString sensorPathPrefix = "stepCounter";
+diff --git a/daemon/sensorlogd.cpp b/daemon/sensorlogd.cpp
+index cff0f16..062e6c3 100644
+--- a/daemon/sensorlogd.cpp
++++ b/daemon/sensorlogd.cpp
+@@ -11,8 +11,22 @@
+ #include <QCoreApplication>
+ #include <QDBusConnection>
+ #include <QDebug>
++#include <QSocketNotifier>
++#include <signal.h>
++#include <sys/socket.h>
++#include <unistd.h>
+ #include "logger.h"
+ 
++// systemd stops the daemon with SIGTERM; quitting through the event loop lets the loggers
++// write their last record (aboutToQuit). The handler only writes to a socket. Not upstream.
++static int termFd[2];
++static void onTerm(int)
++{
++    char c = 1;
++    ssize_t r = ::write(termFd[0], &c, 1);
++    (void)r;
++}
++
+ int main(int argc, char **argv)
+ {
+     QCoreApplication qcoreapp(argc, argv);
+@@ -27,6 +41,16 @@ int main(int argc, char **argv)
+     QCoreApplication::setOrganizationName("asteroid");
+     QCoreApplication::setOrganizationDomain("asteroidos.org");
+     QCoreApplication::setApplicationName("sensorlogd");
++    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, termFd) == 0) {
++        QSocketNotifier *termNotifier = new QSocketNotifier(termFd[1], QSocketNotifier::Read, &qcoreapp);
++        QObject::connect(termNotifier, &QSocketNotifier::activated, &qcoreapp, &QCoreApplication::quit);
++        struct sigaction term = {};
++        term.sa_handler = onTerm;
++        sigemptyset(&term.sa_mask);
++        term.sa_flags = SA_RESTART;
++        sigaction(SIGTERM, &term, nullptr);
++        sigaction(SIGINT, &term, nullptr);
++    }
+     Logger sensorsLogger;
+     qDebug() << "sensorlogd starting";
+     qcoreapp.exec();
+diff --git a/stepsource.h b/stepsource.h
+index 0cf9265..203030b 100644
+--- a/stepsource.h
++++ b/stepsource.h
+@@ -20,30 +20,45 @@
+ #include <QObject>
+ 
+ #ifdef SENSORLOGD_SENSORFW
++#include <QDBusConnection>
++#include <QDBusConnectionInterface>
++#include <QDBusServiceWatcher>
+ #include <sensormanagerinterface.h>
+ #include <stepcountersensor_i.h>
+ 
++/* sensorfwd can restart under a running client (a package update, a crash): its session is
++ * gone and no event comes again. The source watches the service and opens a new session when
++ * it is back; until then steps() is -1, so no consumer takes a missing sensor for zero steps. */
+ class StepSource : public QObject
+ {
+     Q_OBJECT
+ public:
+     explicit StepSource(QObject *parent = nullptr) : QObject(parent)
+     {
+-        SensorManagerInterface &sm = SensorManagerInterface::instance();
+-        if (!sm.loadPlugin("stepcountersensor"))
+-            qWarning() << "sensorfw has no stepcountersensor";
+-        sm.registerSensorInterface<StepCounterSensorChannelInterface>("stepcountersensor");
+-        m_iface = StepCounterSensorChannelInterface::interface("stepcountersensor");
+-        if (!m_iface) {
+-            qWarning() << "cannot open sensorfw's stepcountersensor";
+-            return;
+-        }
+-        connect(m_iface, &StepCounterSensorChannelInterface::StepCounterChanged,
+-                this, [this](const Unsigned &value) { m_steps = value.x(); m_active = true; emit stepsChanged(); });
++        const QString service = QStringLiteral("com.nokia.SensorService");
++        auto *watcher = new QDBusServiceWatcher(service, QDBusConnection::systemBus(),
++                QDBusServiceWatcher::WatchForRegistration | QDBusServiceWatcher::WatchForUnregistration, this);
++        connect(watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this]() {
++            qWarning() << "sensorfwd is gone, waiting for it";
++            close();
++            emit stepsChanged();
++        });
++        connect(watcher, &QDBusServiceWatcher::serviceRegistered, this, [this]() {
++            qWarning() << "sensorfwd is back, opening the step counter again";
++            close();
++            open();
++            if (m_started)
++                start();
++            emit reopened();
++            emit stepsChanged();
++        });
++        if (QDBusConnection::systemBus().interface()->isServiceRegistered(service))
++            open();
+     }
+     /* standbyOverride: keep counting while the display is off, which is the point of a logger */
+     void start()
+     {
++        m_started = true;
+         if (!m_iface)
+             return;
+         m_iface->setStandbyOverride(true);
+@@ -52,21 +67,53 @@ public:
+     bool isActive() const { return m_active; }
+     /* Until the first event of this session the sensor's current value comes from its
+      * D-Bus property: the sensor is an on-change one, a new session would otherwise read 0
+-     * until the next step (and a loader that just started would show the last log record). */
++     * until the next step (and a loader that just started would show the last log record).
++     * -1 while there is no reading: no session with sensorfwd, or a new session whose
++     * property still reads 0 (right after sensorfwd starts it does, before the adaptor has
++     * its value). A counter that really is at 0 then waits for its first step event. */
+     int steps() const
+     {
+-        if (!m_active && m_iface)
+-            return m_iface->steps().x();
+-        return m_steps;
++        if (!m_iface)
++            return -1;
++        if (m_active)
++            return m_steps;
++        int value = m_iface->steps().x();
++        return value > 0 ? value : -1;
+     }
+ 
+ signals:
+     void stepsChanged();
++    void reopened();
+ 
+ private:
++    void open()
++    {
++        SensorManagerInterface &sm = SensorManagerInterface::instance();
++        if (!sm.loadPlugin("stepcountersensor"))
++            qWarning() << "sensorfw has no stepcountersensor";
++        sm.registerSensorInterface<StepCounterSensorChannelInterface>("stepcountersensor");
++        m_iface = StepCounterSensorChannelInterface::interface("stepcountersensor");
++        if (!m_iface) {
++            qWarning() << "cannot open sensorfw's stepcountersensor";
++            return;
++        }
++        connect(m_iface, &StepCounterSensorChannelInterface::StepCounterChanged,
++                this, [this](const Unsigned &value) { m_steps = value.x(); m_active = true; emit stepsChanged(); });
++    }
++    void close()
++    {
++        if (m_iface) {
++            m_iface->disconnect(this);
++            m_iface->deleteLater();
++            m_iface = nullptr;
++        }
++        m_active = false;
++    }
++
+     StepCounterSensorChannelInterface *m_iface = nullptr;
+     int m_steps = 0;
+     bool m_active = false;
++    bool m_started = false;
+ };
+ #else
+ #include <QtSensors/QStepCounterSensor>
+@@ -85,6 +132,7 @@ public:
+ 
+ signals:
+     void stepsChanged();
++    void reopened();
+ 
+ private:
+     QStepCounterSensor *m_sensor;

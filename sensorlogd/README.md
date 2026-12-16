@@ -4,7 +4,7 @@
 (dodoradio)**, GPL-3.0-or-later. The design, the daily log format, the date-change handling and
 the QML module (`org.asteroid.sensorlogd`: today's total, per-day data, settings) are his; this
 package only builds it on SailfishOS. `upstream/` is his tree at 19a660f (the last Qt 5 revision,
-2026-04-15); our changes are in `rpm/0001-...patch` and `rpm/0002-...patch` (both also applied in the
+2026-04-15); our changes are in `rpm/0001-...patch` to `rpm/0003-...patch` (all also applied in the
 tree, so the spec's `%prep` does not apply them again) and are meant to go back upstream.
 
 What the port changes:
@@ -24,6 +24,11 @@ What the port changes:
   offset, and `todayTotal` notifies when the log files change. SailfishOS-only on top: a midnight
   timer (re-armed at every display-on, since timers stop in suspend) so an awake phone turns over at
   00:00, and `stepsource.h` reads the sensor's D-Bus value until the session's first event.
+- **sensorfwd restarts and stops** (0003): `stepsource.h` watches the sensorfw service and opens a
+  new session when it comes back, for the daemon and for every QML loader (the top menu lives in
+  lipstick for days); without a session it reports no reading instead of 0 steps. The daemon quits
+  on SIGTERM through its event loop and writes a record on the way out, so a restart continues from
+  the count at the stop.
 
 Runs as the user service `asteroid-sensorlogd` with the user session; logs go to
 `~/.asteroid-sensorlogd/stepCounter/<date>.log` (`<epoch seconds>:<steps today>`), one record per
