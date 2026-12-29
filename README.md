@@ -10,7 +10,7 @@ Movshev, ported to sensorfw, keeps the counter open and logs each day. Steps rea
 the daemon's log and the live count from its QML module `org.asteroid.sensorlogd`.
 
 Needs `sensorlogd` (the Sailfish OS build; its packaging is the `sensorlogd/` directory
-of this repository, upstream tree plus two patches, RPM attached to the releases) and a
+of this repository, upstream tree plus four patches, RPM attached to the releases) and a
 device whose Android HAL has a step counter. The package ships
 `/etc/sensorfw/sensord.conf.d/90-harbour-steps.conf`, which shows sensorfw's step
 counter sensor, and `15-harbour-steps-hybris.conf`, which feeds it through the hybris
@@ -47,6 +47,12 @@ says nothing (both Sonys below ship it).
 
 Debug: `dconf write /apps/harbour-steps/testValue 12345` shows that number in the app, the
 cover and the top menu item instead of the live count (0 switches it off).
+
+## Credits
+
+- Arseniy Movshev (dodoradio): sensorlogd, the step logger underneath.
+- niquest: reported the day that did not reset at midnight and the ring that vanished after
+  the background (fixed in 0.3.0).
 
 ## Authorship
 
