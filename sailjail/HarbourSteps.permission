@@ -1,0 +1,21 @@
+# -*- mode: sh -*-
+
+# x-sailjail-translation-catalog =
+# x-sailjail-translation-key-description =
+# x-sailjail-description = Step log
+# x-sailjail-translation-key-long-description =
+# x-sailjail-long-description = Read the daily step log that sensorlogd keeps
+
+# Shipped by harbour-steps. Read-only access to what sensorlogd writes and the
+# app reads, nothing else:
+# - the step log, ~/.asteroid-sensorlogd/stepCounter/<date>.log (the whole
+#   directory, so a new day's file and the file watcher work)
+# - sensorlogd's settings, ~/.config/asteroid/sensorlogd.conf, whose
+#   stepsOffset turns the sensor hub's count into today's count (the
+#   directory, so a rewrite of the file by the daemon stays visible)
+# The live count itself comes from sensorfw through the Sensors permission.
+
+whitelist ${HOME}/.asteroid-sensorlogd
+read-only ${HOME}/.asteroid-sensorlogd
+whitelist ${HOME}/.config/asteroid
+read-only ${HOME}/.config/asteroid

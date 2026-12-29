@@ -1,6 +1,6 @@
 Name:       harbour-steps
 Summary:    Steps, a step counter
-Version:    0.3.0
+Version:    0.4.0
 Release:    1
 License:    GPLv3+
 URL:        https://github.com/moWerk/harbour-steps
@@ -51,6 +51,8 @@ install -D -m 644 topmenu/StepsTopMenu.qml %{buildroot}%{_datadir}/%{name}/topme
 # adaptor unless the port configures its own (15-, early so a port's wins)
 install -D -m 644 sensorfw/15-harbour-steps-hybris.conf %{buildroot}%{_sysconfdir}/sensorfw/sensord.conf.d/15-harbour-steps-hybris.conf
 install -D -m 644 sensorfw/90-harbour-steps.conf %{buildroot}%{_sysconfdir}/sensorfw/sensord.conf.d/90-harbour-steps.conf
+# the sandbox permission to read sensorlogd's log, named in the desktop file
+install -D -m 644 sailjail/HarbourSteps.permission %{buildroot}%{_sysconfdir}/sailjail/permissions/HarbourSteps.permission
 desktop-file-install --delete-original --dir %{buildroot}%{_datadir}/applications %{buildroot}%{_datadir}/applications/*.desktop
 
 %post
@@ -66,6 +68,7 @@ fi
 %defattr(-,root,root,-)
 %config %{_sysconfdir}/sensorfw/sensord.conf.d/15-harbour-steps-hybris.conf
 %config %{_sysconfdir}/sensorfw/sensord.conf.d/90-harbour-steps.conf
+%{_sysconfdir}/sailjail/permissions/HarbourSteps.permission
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop

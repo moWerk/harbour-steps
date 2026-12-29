@@ -3,7 +3,7 @@
 # top menu item around it.
 TARGET = harbour-steps
 
-isEmpty(VERSION): VERSION = 0.3.0
+isEmpty(VERSION): VERSION = 0.4.0
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 
 CONFIG += sailfishapp
@@ -19,6 +19,7 @@ DISTFILES += qml/harbour-steps.qml \
     rpm/harbour-steps.spec \
     harbour-steps.desktop \
     sensorfw/*.conf \
+    sailjail/*.permission \
     tools/*.sh
 
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
