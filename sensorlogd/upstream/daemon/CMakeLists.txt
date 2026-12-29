@@ -23,8 +23,9 @@ target_link_libraries(sensorlogd PRIVATE
     Qt5::Sensors
     ${mlite5_LIBRARIES}
     ${sensord_LIBRARIES}
+    ${keepalive_LIBRARIES}
 )
-target_include_directories(sensorlogd PRIVATE ${mlite5_INCLUDE_DIRS} ${sensord_INCLUDE_DIRS})
+target_include_directories(sensorlogd PRIVATE ${mlite5_INCLUDE_DIRS} ${sensord_INCLUDE_DIRS} ${keepalive_INCLUDE_DIRS})
 install(TARGETS sensorlogd DESTINATION bin)
 install(FILES systemd/asteroid-sensorlogd.service
 		DESTINATION /usr/lib/systemd/user)

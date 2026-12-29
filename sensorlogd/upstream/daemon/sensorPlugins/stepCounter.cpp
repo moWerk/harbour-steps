@@ -18,6 +18,10 @@
 #include <QElapsedTimer>
 #include <QSettings>
 #include <time.h>
+#ifdef SENSORLOGD_KEEPALIVE
+#include <QDBusConnection>
+#include <backgroundactivity.h>
+#endif
 
 #include "../logger.h"
 #include "../../common.h"
@@ -41,9 +45,22 @@ StepCounterPlugin::StepCounterPlugin(QObject* parent, int initInterval, bool dae
     // app or the top menu open across midnight) carries yesterday's steps into the new day
     // until the next recording (a display-on, or the one-shot interval timer if it is still
     // pending). Not upstream.
+#ifdef SENSORLOGD_KEEPALIVE
+    // One wakeup a day through dsme's iphb, which also wakes the phone from suspend: the day
+    // closes at 00:00 while it sleeps, then it sleeps again. A clock or time zone change
+    // (timed) arms it anew; it never wakes the phone for anything else.
+    midnightWake = new BackgroundActivity(this);
+    connect(midnightWake, SIGNAL(running()), this, SLOT(midnight()));
+    if (!QDBusConnection::systemBus().connect("com.nokia.time", "/com/nokia/time", "com.nokia.time",
+            "settings_changed_1", this, SLOT(clockChanged())))
+        qDebug() << "cannot follow timed's clock changes";
+    // test only, never set in the package: the first day close this many seconds from now
+    m_testDayCloseIn = qEnvironmentVariableIntValue("SENSORLOGD_TEST_DAYCLOSE_IN");
+#else
     midnightTimer = new QTimer(this);
     midnightTimer->setSingleShot(true);
     connect(midnightTimer, SIGNAL(timeout()), this, SLOT(midnight()));
+#endif
     armMidnightTimer();
     QDateTime currDateTime = QDateTime::currentDateTime();
 
@@ -92,6 +109,54 @@ void StepCounterPlugin::continueFromLastRecord(int rawSteps)
     m_settings->sync();
 }
 
+#ifdef SENSORLOGD_KEEPALIVE
+static qint64 clockSecs(clockid_t id)
+{
+    struct timespec ts;
+    clock_gettime(id, &ts);
+    return ts.tv_sec;
+}
+
+void StepCounterPlugin::armMidnightTimer()
+{
+    // iphb counts the time in suspend too; the delay comes from the wall clock, so it is
+    // armed anew at every display-on and on clock or time zone changes.
+    QDateTime now = QDateTime::currentDateTime();
+    m_dayCloseAt = QDateTime(now.date().addDays(1), QTime(0, 0, 1));
+    int delay = qMax(1, int((now.msecsTo(m_dayCloseAt) + 999) / 1000));
+    if (m_testDayCloseIn > 0) {
+        delay = m_testDayCloseIn;
+        m_testDayCloseIn = 0;
+        m_dayCloseAt = now.addSecs(delay);
+    }
+    // a wait() while waiting keeps the old wakeup: stop first
+    if (midnightWake->isWaiting())
+        midnightWake->stop();
+    midnightWake->wait(delay, delay + 10);
+    qDebug() << "day close armed for" << m_dayCloseAt.toString(Qt::ISODate) << "in" << delay
+             << "s, boottime" << clockSecs(CLOCK_BOOTTIME) << "monotonic" << clockSecs(CLOCK_MONOTONIC);
+}
+
+void StepCounterPlugin::clockChanged()
+{
+    qDebug() << "clock or time zone changed";
+    armMidnightTimer();
+}
+
+void StepCounterPlugin::midnight()
+{
+    qDebug() << "woke for the day close, boottime" << clockSecs(CLOCK_BOOTTIME)
+             << "monotonic" << clockSecs(CLOCK_MONOTONIC);
+    if (QDate::currentDate() < m_dayCloseAt.date()) {
+        // early (the clock was set back): no day to close yet
+        armMidnightTimer();
+        return;
+    }
+    qDebug() << "midnight: closing the day";
+    triggerRecording();
+    armMidnightTimer(); // back to waiting, which ends the wakeup: the phone may sleep again
+}
+#else
 void StepCounterPlugin::armMidnightTimer()
 {
     // QTimer runs on the monotonic clock, which stops in suspend: a timer armed before a
@@ -106,6 +171,7 @@ void StepCounterPlugin::midnight()
     triggerRecording();
     armMidnightTimer();
 }
+#endif
 
 void StepCounterPlugin::timeUpdate()
 {

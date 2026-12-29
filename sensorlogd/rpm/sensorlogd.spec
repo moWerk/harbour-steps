@@ -1,6 +1,6 @@
 Name:       sensorlogd
 Version:    1.0.0+git19a660f
-Release:    6
+Release:    7
 Summary:    Step logger daemon and QML module (port of AsteroidOS's sensorlogd)
 License:    GPL-3.0-or-later
 URL:        https://github.com/AsteroidOS/asteroid-sensorlogd
@@ -10,6 +10,7 @@ Source0:    %{name}-%{version}.tar.bz2
 Patch1:     0001-Read-steps-from-sensorfw-and-make-the-other-sensors-optional.patch
 Patch2:     0002-Day-rollover-from-upstream-on-Qt-5.patch
 Patch3:     0003-Survive-sensorfwd-restarts-and-record-on-stop.patch
+Patch4:     0004-Close-the-day-at-midnight-in-suspend-too.patch
 BuildRequires: cmake
 BuildRequires: pkgconfig(Qt5Core)
 BuildRequires: pkgconfig(Qt5DBus)
@@ -17,6 +18,7 @@ BuildRequires: pkgconfig(Qt5Qml)
 BuildRequires: pkgconfig(Qt5Quick)
 BuildRequires: pkgconfig(Qt5Sensors)
 BuildRequires: pkgconfig(sensord-qt5)
+BuildRequires: pkgconfig(keepalive)
 Requires:   sensorfw-qt5
 Requires:   systemd
 
@@ -35,7 +37,7 @@ mainline port through sensorfw-qt5-ssc.
 
 %build
 %cmake . -DSENSORLOGD_HEARTRATE=OFF -DSENSORLOGD_BAROMETER=OFF -DSENSORLOGD_SENSORFW=ON \
-    -DSENSORLOGD_COUNTER_RESETS_ON_OPEN=ON -DINSTALL_QML_IMPORT_DIR=%{_libdir}/qt5/qml
+    -DSENSORLOGD_COUNTER_RESETS_ON_OPEN=ON -DSENSORLOGD_KEEPALIVE=ON -DINSTALL_QML_IMPORT_DIR=%{_libdir}/qt5/qml
 %make_build
 
 %install
@@ -47,9 +49,10 @@ mkdir -p %{buildroot}%{_userunitdir}/user-session.target.wants
 ln -s ../asteroid-sensorlogd.service %{buildroot}%{_userunitdir}/user-session.target.wants/
 
 %post
-# the user service: load the new unit and restart a running daemon (the count survives)
+# the user service: load the new unit and (re)start it, on a first install too, so no
+# reboot is needed (an update keeps the count: the daemon records on stop)
 systemctl-user daemon-reload || :
-systemctl-user try-restart asteroid-sensorlogd.service || :
+systemctl-user restart asteroid-sensorlogd.service || :
 
 %preun
 if [ $1 -eq 0 ]; then

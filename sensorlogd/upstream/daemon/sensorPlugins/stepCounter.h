@@ -19,6 +19,10 @@
 
 #include "../../stepsource.h"
 
+#ifdef SENSORLOGD_KEEPALIVE
+class BackgroundActivity;
+#endif
+
 class StepCounterPlugin : public QObject {
     Q_OBJECT
 public:
@@ -32,6 +36,9 @@ public slots:
 
 private slots:
     void midnight();
+#ifdef SENSORLOGD_KEEPALIVE
+    void clockChanged();
+#endif
 
 private:
     void armMidnightTimer();
@@ -40,7 +47,13 @@ private:
     QDateTime lastRecordTime;
     int interval;
     QTimer *recordIntervalTimer;
+#ifdef SENSORLOGD_KEEPALIVE
+    BackgroundActivity *midnightWake;
+    QDateTime m_dayCloseAt;
+    int m_testDayCloseIn = 0;
+#else
     QTimer *midnightTimer;
+#endif
     StepSource *stepcounterSensor;
     int m_lastRawSteps = 0;
     int m_stepsOffset = 0;
