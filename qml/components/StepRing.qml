@@ -22,10 +22,18 @@ Item {
     onTrackColorChanged: canvas.requestPaint()
     onArcColorChanged: canvas.requestPaint()
 
+    // the painted image does not survive the window being hidden (the app in the
+    // background): paint again when the app comes back or the canvas gets a new context
+    Connections {
+        target: Qt.application
+        onStateChanged: if (Qt.application.state === Qt.ApplicationActive) canvas.requestPaint()
+    }
+
     Canvas {
         id: canvas
         anchors.fill: parent
         antialiasing: true
+        onAvailableChanged: if (available) requestPaint()
         onPaint: {
             var ctx = getContext("2d")
             ctx.reset()

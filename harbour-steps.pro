@@ -3,7 +3,7 @@
 # top menu item around it.
 TARGET = harbour-steps
 
-isEmpty(VERSION): VERSION = 0.2.0
+isEmpty(VERSION): VERSION = 0.3.0
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 
 CONFIG += sailfishapp
