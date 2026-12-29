@@ -27,8 +27,15 @@ installed as `/usr/share/jolla-settings/entries/harbour-steps-topmenu.json`; lip
 it up at its next start.
 
 Because of the daemon and the top menu entry the package is for Chum and OpenRepos, not
-the Jolla Store, and the app runs without the sandbox (the log is in the daemon's
-directory).
+the Jolla Store.
+
+Sandbox: since 0.4.0 the app runs in Sailjail with the Sensors permission (the live count
+from sensorfw) and its own permission `HarbourSteps`, installed as
+`/etc/sailjail/permissions/HarbourSteps.permission`, which gives read-only access to
+sensorlogd's step log (`~/.asteroid-sensorlogd`) and its settings
+(`~/.config/asteroid`, where the day offset is kept) and nothing else. The goal stays in
+dconf. On the first start Sailfish OS asks to allow "Sensors" and "Step log". The daemon
+and the top menu item (which runs in the home screen) are not sandboxed.
 
 ## Devices
 
@@ -53,6 +60,8 @@ cover and the top menu item instead of the live count (0 switches it off).
 - Arseniy Movshev (dodoradio): sensorlogd, the step logger underneath.
 - niquest: reported the day that did not reset at midnight and the ring that vanished after
   the background (fixed in 0.3.0).
+- Rikudou_Sennin: the hint that the app can run sandboxed with a permission file of its own
+  (0.4.0).
 
 ## Authorship
 
