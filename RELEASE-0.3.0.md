@@ -15,4 +15,4 @@ Sailfish OS 5.x, aarch64, and an Android HAL with a step counter. Tested on the 
 Thanks to niquest for the report.
 
 **Authorship**
-sensorlogd is GPL-3.0-or-later by Arseniy Movshev (dodoradio); its Sailfish OS packaging (upstream tree plus four patches) is the sensorlogd/ directory of this repository.
+Written by an LLM (Claude), directed and tested by the author on a Jolla Phone 2026. Each commit carries an LLMGD disclosure line (github.com/moWerk/llmgd-specs). sensorlogd is GPL-3.0-or-later by Arseniy Movshev (dodoradio); its Sailfish OS packaging (upstream tree plus four patches) is the sensorlogd/ directory of this repository.
