@@ -12,6 +12,9 @@ Page {
     property string period: "week"
     property string weekStart: stepLog.periodOf("week", isoDate(new Date())).start
     property string monthStart: stepLog.periodOf("month", isoDate(new Date())).start
+    // the week and month that hold today, so a view of them moves on at midnight
+    property string todayWeek: weekStart
+    property string todayMonth: monthStart
     readonly property var week: stepLog.periodOf("week", weekStart)
 
     function isoDate(d) {
@@ -57,6 +60,17 @@ Page {
     // Rebuilt when the view or its set of rows changes; otherwise only the sums
     // are updated, so the list keeps its place while today's count moves.
     function reloadHistory() {
+        var now = isoDate(new Date())
+        var thisWeek = stepLog.periodOf("week", now).start
+        var thisMonth = stepLog.periodOf("month", now).start
+        if (thisWeek !== todayWeek) {
+            if (weekStart === todayWeek) weekStart = thisWeek
+            todayWeek = thisWeek
+        }
+        if (thisMonth !== todayMonth) {
+            if (monthStart === todayMonth) monthStart = thisMonth
+            todayMonth = thisMonth
+        }
         var list
         if (period === "year") {
             list = stepLog.periods("month", "", "", app.today)
