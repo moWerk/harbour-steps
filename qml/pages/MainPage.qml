@@ -5,17 +5,36 @@ import "../components"
 Page {
     id: page
 
-    // The last 30 days with a record, newest first; today is always shown.
-    function reloadHistory() {
-        history.clear()
-        var today = new Date()
-        for (var i = 0; i < 30; i++) {
-            var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i)
-            var total = i === 0 ? app.today : app.steps.getTotalForDate(d)
-            if (i === 0 || total > 0) {
-                history.append({ day: d, total: total })
-            }
-        }
+    // The history below the ring: a week's days (the current week at start),
+    // a month's weeks, or the year view with every recorded month, newest
+    // first. The button left of "History" names the view; a long press on it
+    // goes up to the month or the year, a tap on a row goes down again.
+    property string period: "week"
+    property string weekStart: stepLog.periodOf("week", isoDate(new Date())).start
+    property string monthStart: stepLog.periodOf("month", isoDate(new Date())).start
+    readonly property var week: stepLog.periodOf("week", weekStart)
+
+    function isoDate(d) {
+        return Qt.formatDate(d, "yyyy-MM-dd")
+    }
+
+    function parseDate(iso) {
+        var p = iso.split("-")
+        return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]))
+    }
+
+    function monthName(iso) {
+        return Qt.locale().standaloneMonthName(parseDate(iso).getMonth(), Locale.LongFormat)
+    }
+
+    function yearOf(iso) {
+        return iso.substring(0, 4)
+    }
+
+    function viewTitle() {
+        if (period === "year") return yearOf(monthStart)
+        if (period === "month") return monthName(monthStart)
+        return qsTr("Week %1").arg(week.week)
     }
 
     function dayLabel(d) {
@@ -26,20 +45,97 @@ Page {
         return Qt.formatDate(d, diff < 7 ? "dddd" : "ddd d MMM")
     }
 
+    function rowLabel(entry) {
+        if (period === "year") return monthName(entry.start)
+        if (period === "month") {
+            return qsTr("Week %1").arg(entry.week) + ", " + Qt.formatDate(parseDate(entry.start), "d MMM")
+                    + " – " + Qt.formatDate(parseDate(entry.end), "d MMM")
+        }
+        return dayLabel(parseDate(entry.start))
+    }
+
+    // Rebuilt when the view or its set of rows changes; otherwise only the sums
+    // are updated, so the list keeps its place while today's count moves.
+    function reloadHistory() {
+        var list
+        if (period === "year") {
+            list = stepLog.periods("month", "", "", app.today)
+        } else if (period === "month") {
+            list = stepLog.periods("week", monthStart, stepLog.periodOf("month", monthStart).end, app.today)
+        } else {
+            list = stepLog.periods("day", week.start, week.end, app.today)
+        }
+        var same = list.length === history.count
+        for (var i = 0; same && i < list.length; i++) {
+            same = history.get(i).start === list[i].start
+        }
+        if (same) {
+            for (var j = 0; j < list.length; j++) {
+                history.setProperty(j, "total", list[j].total)
+            }
+            return
+        }
+        history.clear()
+        for (var k = 0; k < list.length; k++) {
+            var e = list[k]
+            // the first month of each previous year carries its year as a mark
+            var mark = period === "year" && k > 0 && yearOf(e.start) !== yearOf(list[k - 1].start)
+                    ? yearOf(e.start) : ""
+            history.append({ start: e.start, end: e.end, days: e.days, total: e.total,
+                             label: rowLabel(e), yearMark: mark })
+        }
+    }
+
+    function show(newPeriod) {
+        period = newPeriod
+        history.clear()
+        reloadHistory()
+    }
+
     Component.onCompleted: reloadHistory()
 
     Connections {
         target: app.steps
         onDataChanged: page.reloadHistory()
-        onTodayTotalChanged: if (history.count > 0) history.setProperty(0, "total", app.today)
+    }
+    Connections {
+        target: app
+        onTodayChanged: page.reloadHistory()
     }
 
     ListModel { id: history }
+
+    Component {
+        id: viewMenu
+        ContextMenu {
+            MenuItem {
+                text: page.monthName(page.monthStart)
+                visible: page.period === "week"
+                onClicked: page.show("month")
+            }
+            MenuItem {
+                text: page.yearOf(page.monthStart)
+                onClicked: page.show("year")
+            }
+        }
+    }
 
     SilicaListView {
         id: list
         anchors.fill: parent
         model: history
+
+        // Settings is the main entry, nearest the content
+        PullDownMenu {
+            MenuItem {
+                text: qsTr("Export")
+                onClicked: pageStack.push(Qt.resolvedUrl("ExportPage.qml"))
+            }
+            MenuItem {
+                text: qsTr("Settings")
+                onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
+            }
+        }
 
         header: Column {
             width: parent.width
@@ -58,46 +154,62 @@ Page {
 
             Item { width: 1; height: Theme.paddingLarge }
 
-            Slider {
-                id: goalSlider
+            // "History" on the right, the view's button in line on the left
+            Item {
                 width: parent.width
-                minimumValue: app.goalMin
-                maximumValue: app.goalMax
-                stepSize: app.goalStep
-                value: app.goal
-                label: qsTr("Daily goal")
-                valueText: Number(sliderValue).toLocaleString(Qt.locale(), "f", 0) + " " + qsTr("steps")
-                          + " (" + Math.round(100 * app.today / sliderValue) + " %)"
-                onReleased: app.goal = sliderValue
-            }
+                height: viewButton.height
 
-            SectionHeader { text: qsTr("History") }
+                SectionHeader {
+                    id: historyHeader
+                    text: qsTr("History")
+                }
+
+                ListItem {
+                    id: viewButton
+                    width: viewLabel.width + 2 * Theme.horizontalPageMargin
+                    contentHeight: historyHeader.height
+                    // only the long press does something
+                    menu: page.period === "year" ? null : viewMenu
+
+                    Label {
+                        id: viewLabel
+                        x: Theme.horizontalPageMargin
+                        // on the baseline of "History"
+                        y: historyHeader.y + historyHeader.baselineOffset - baselineOffset
+                        text: page.viewTitle()
+                        font.pixelSize: historyHeader.font.pixelSize
+                        color: viewButton.highlighted ? Theme.highlightColor : Theme.primaryColor
+                    }
+                }
+            }
         }
 
-        delegate: ListItem {
-            id: row
-            contentHeight: Theme.itemSizeSmall
-            readonly property real share: app.goal > 0 ? Math.min(model.total / app.goal, 1) : 0
-            readonly property bool reached: model.total >= app.goal
+        // in the year view, the previous years are marked by their number
+        section.property: "yearMark"
+        section.delegate: Item {
+            width: parent.width
+            height: section !== "" ? yearHeader.height : 0
+            visible: section !== ""
+            SectionHeader {
+                id: yearHeader
+                text: section
+            }
+        }
 
-            // goal bar behind the text
-            Rectangle {
-                anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
-                width: (parent.width - 2 * Theme.horizontalPageMargin) * row.share
-                height: parent.height - 2 * Theme.paddingMedium
-                radius: Theme.paddingSmall
-                color: Theme.rgba(row.reached ? Theme.highlightColor : Theme.primaryColor, row.reached ? Theme.opacityLow : Theme.opacityFaint)
-            }
-            Label {
-                anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin + Theme.paddingMedium; verticalCenter: parent.verticalCenter }
-                text: page.dayLabel(model.day)
-                color: row.highlighted ? Theme.highlightColor : Theme.primaryColor
-            }
-            Label {
-                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin + Theme.paddingMedium; verticalCenter: parent.verticalCenter }
-                text: Number(model.total).toLocaleString(Qt.locale(), "f", 0)
-                color: row.reached ? Theme.highlightColor : Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeMedium
+        delegate: HistoryRow {
+            label: model.label
+            total: model.total
+            target: app.goal * model.days
+            // a day is the end of the drill-down
+            enabled: page.period !== "week"
+            onClicked: {
+                if (page.period === "year") {
+                    page.monthStart = model.start
+                    page.show("month")
+                } else {
+                    page.weekStart = model.start
+                    page.show("week")
+                }
             }
         }
 
