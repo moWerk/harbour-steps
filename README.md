@@ -1,8 +1,9 @@
 # Steps
 
-A step counter for Sailfish OS: today's steps inside a goal ring, the daily goal
-(5 000 to 20 000 in steps of 1 000), the last weeks as a list, a cover, and a top
-menu item that shows the count with its goal ring.
+A step counter for Sailfish OS: today's steps inside a goal ring, the history by week,
+month and year, an export for intervals.icu, Garmin Connect and spreadsheets, the daily
+goal (5 000 to 20 000 in steps of 1 000, in Settings), a cover, and a top menu item that
+shows the count with its goal ring.
 
 The app does not count. The phone's sensor hub does (through sensorfw's step counter
 sensor), and [sensorlogd](https://github.com/AsteroidOS/asteroid-sensorlogd) by Arseniy
@@ -34,7 +35,8 @@ from sensorfw) and its own permission `HarbourSteps`, installed as
 `/etc/sailjail/permissions/HarbourSteps.permission`, which gives read-only access to
 sensorlogd's step log (`~/.asteroid-sensorlogd`) and its settings
 (`~/.config/asteroid`, where the day offset is kept) and nothing else. The goal stays in
-dconf. On the first start Sailfish OS asks to allow "Sensors" and "Step log". The daemon
+dconf. Since 0.5.0 it also has the Documents permission, where the export saves its files.
+On the first start Sailfish OS asks to allow "Documents", "Sensors" and "Step log". The daemon
 and the top menu item (which runs in the home screen) are not sandboxed.
 
 ## Devices
@@ -48,7 +50,7 @@ says nothing (both Sonys below ship it).
 |---|---|---|---|
 | Jolla Phone 2026 | 5.2.0.22 | MediaTek SCP hub, `step_count` | works, batches every 5 s, counts while asleep |
 | F(x)tec Pro¹-X (hybris port) | 5.1.0.11 | Qualcomm SSC pedometer | works, one event per step in batches ~37 s apart |
-| Jolla C2 | 5.2.0.22 | Unisoc hub, listed | sensor opens, no events seen yet |
+| Jolla C2 | 5.2.0.22 | Unisoc hub, listed | works, counts while asleep; the hub hands the count over in batches minutes apart, so the live number can lag (tested 2027-01-02) |
 | Sony Xperia XA2 | 5.1.0.11 | none (sensors@1.0) | no |
 | Sony Xperia X | 4.6.0.15 | none | no |
 

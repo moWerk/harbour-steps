@@ -3,7 +3,7 @@
 # top menu item around it.
 TARGET = harbour-steps
 
-isEmpty(VERSION): VERSION = 0.4.0
+isEmpty(VERSION): VERSION = 0.5.0
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 
 CONFIG += sailfishapp sailfishapp_i18n
@@ -12,8 +12,9 @@ SOURCES += src/main.cpp src/steplog.cpp
 HEADERS += src/steplog.h
 
 # translations/harbour-steps.ts is the English source. A language joins
-# TRANSLATIONS once a native reader has approved it; until then its draft
-# (translations/harbour-steps-de.ts) stays out of the build.
+# TRANSLATIONS once a native reader has approved it (German: the author,
+# 2027-01-02).
+TRANSLATIONS += translations/harbour-steps-de.ts
 
 DISTFILES += qml/harbour-steps.qml \
     qml/pages/*.qml \
