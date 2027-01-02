@@ -10,8 +10,8 @@ X-Nemo-Single-Instance=yes
 [X-Sailjail]
 # Sensors for the live count from sensorfw; HarbourSteps, this package's own
 # permission (/etc/sailjail/permissions/HarbourSteps.permission), to read
-# sensorlogd's step log and its day offset, read-only. The goal is in dconf,
-# which every sandboxed app reaches.
+# sensorlogd's step log and its day offset, read-only; Documents, where Save
+# puts an export. The goal is in dconf, which every sandboxed app reaches.
 OrganizationName=net.mowerk
 ApplicationName=harbour-steps
-Permissions=Sensors;HarbourSteps
+Permissions=Sensors;HarbourSteps;Documents
