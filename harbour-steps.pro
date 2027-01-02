@@ -6,9 +6,14 @@ TARGET = harbour-steps
 isEmpty(VERSION): VERSION = 0.4.0
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 
-CONFIG += sailfishapp
+CONFIG += sailfishapp sailfishapp_i18n
 
-SOURCES += src/main.cpp
+SOURCES += src/main.cpp src/steplog.cpp
+HEADERS += src/steplog.h
+
+# translations/harbour-steps.ts is the English source. A language joins
+# TRANSLATIONS once a native reader has approved it; until then its draft
+# (translations/harbour-steps-de.ts) stays out of the build.
 
 DISTFILES += qml/harbour-steps.qml \
     qml/pages/*.qml \
@@ -20,6 +25,7 @@ DISTFILES += qml/harbour-steps.qml \
     harbour-steps.desktop \
     sensorfw/*.conf \
     sailjail/*.permission \
-    tools/*.sh
+    tools/*.sh \
+    translations/*.ts
 
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172

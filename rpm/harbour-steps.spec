@@ -16,6 +16,8 @@ BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  desktop-file-utils
+# lupdate and lrelease for the translations
+BuildRequires:  qt5-qttools-linguist
 
 %description
 Steps shows today's step count against a daily goal, the last weeks as a

@@ -12,13 +12,18 @@
 #include <QQuickView>
 #include <QQmlContext>
 
+#include "steplog.h"
+
 int main(int argc, char *argv[])
 {
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
     app->setApplicationName("harbour-steps");
     app->setApplicationVersion(APP_VERSION);
+    // the step log for the history and the export, outliving the view
+    StepLog stepLog;
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     view->rootContext()->setContextProperty("appVersion", APP_VERSION);
+    view->rootContext()->setContextProperty("stepLog", &stepLog);
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
     return app->exec();
