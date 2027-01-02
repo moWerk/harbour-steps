@@ -8,6 +8,9 @@ Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   libsailfishapp-launcher
 Requires:   nemo-qml-plugin-configuration-qt5
+# the export page: the share page and the saved-file notification
+Requires:   sailfishshare-components
+Requires:   nemo-qml-plugin-notifications-qt5
 # the daemon that keeps the counter open and logs the days, with its QML module
 Requires:   sensorlogd >= 1.0.0+git19a660f-7
 Requires:   sensorfw-qt5
